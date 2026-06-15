@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Funcionário — Saúde & Bem-Estar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navContainer"></div>
+
+  <div class="page-wrapper">
+    <div class="container">
+      <h1 class="page-title" id="saudacao">Olá!</h1>
+      <p class="page-subtitle" id="dataHoje"></p>
+
+      <div class="quick-actions" style="margin-bottom:24px;">
+        <a href="cadastro.html" class="quick-btn primary">➕ Cadastrar Paciente</a>
+        <a href="consultas-agendar.html" class="quick-btn success">📅 Agendar Consulta</a>
+        <a href="consultas-lista.html" class="quick-btn secondary">📋 Ver Todas Consultas</a>
+      </div>
+
+      <div class="cards-grid" style="margin-bottom:24px;" id="statsCards"></div>
+
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Consultas de Hoje</span>
+        </div>
+        <div class="table-wrapper" id="tabelaHoje"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const usuario = protegerRota(['funcionario']);
+    if (usuario) {
+      renderNavbar('navContainer');
+      document.getElementById('saudacao').textContent = `Olá, ${usuario.nome}! 👋`;
+
+      const hoje = new Date().toISOString().split('T')[0];
+      document.getElementById('dataHoje').textContent = `Recepção — ${formatarData(hoje)}`;
+
+      const consultasHoje = consultas.filter(c => c.dataConsulta === hoje && c.status !== 'cancelada');
+      const totalPacientes = pacientes.length;
+      const agendadasHoje = consultasHoje.filter(c => c.status === 'agendada');
+
+      document.getElementById('statsCards').innerHTML = `
+        <div class="stat-card">
+          <div class="stat-icon blue">👥</div>
+          <div>
+            <div class="stat-value">${totalPacientes}</div>
+            <div class="stat-label">Pacientes cadastrados</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon yellow">📅</div>
+          <div>
+            <div class="stat-value">${consultasHoje.length}</div>
+            <div class="stat-label">Consultas hoje</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon green">🕐</div>
+          <div>
+            <div class="stat-value">${agendadasHoje.length}</div>
+            <div class="stat-label">Aguardando atendimento</div>
+          </div>
+        </div>
+      `;
+
+      const tabela = document.getElementById('tabelaHoje');
+      if (consultasHoje.length === 0) {
+        tabela.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">📋</div>
+            <div class="empty-text">Nenhuma consulta hoje</div>
+            <div class="empty-sub">A agenda está livre!</div>
+          </div>
+        `;
+      } else {
+        tabela.innerHTML = `
+          <table>
+            <thead>
+              <tr>
+                <th>Horário</th>
+                <th>Paciente</th>
+                <th>Médico</th>
+                <th>Especialidade</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${consultasHoje.sort((a,b) => a.horario.localeCompare(b.horario)).map(c => {
+                const pac = getPacienteById(c.idPaciente);
+                const med = getMedicoById(c.idMedico);
+                return `
+                  <tr>
+                    <td><strong>${c.horario}</strong></td>
+                    <td>${pac ? pac.nome : '—'}</td>
+                    <td>${med ? med.nome : '—'}</td>
+                    <td>${c.especialidade}</td>
+                    <td><span class="badge badge-${c.status}">${c.status}</span></td>
+                    <td><a href="consultas-detalhe.html?id=${c.id}" class="btn btn-sm btn-outline">Ver</a></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+    }
+
+    function formatarData(dataStr) {
+      if (!dataStr) return '—';
+      const [y, m, d] = dataStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+  </script>
+</body>
+</html>

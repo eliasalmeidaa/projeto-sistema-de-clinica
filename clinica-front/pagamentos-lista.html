@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pagamentos — Saúde & Bem-Estar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navContainer"></div>
+
+  <div class="page-wrapper">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h1 class="page-title">Pagamentos</h1>
+          <p class="page-subtitle" id="subtitulo"></p>
+        </div>
+        <a href="pagamentos-registrar.html" class="btn btn-primary" id="btnRegistrar">+ Registrar Pagamento</a>
+      </div>
+
+      <div class="cards-grid" style="margin-bottom:24px;" id="resumoPagamentos"></div>
+
+      <div class="card">
+        <div class="filters-bar">
+          <button class="filter-btn active" data-status="todos">Todos</button>
+          <button class="filter-btn" data-status="pendente">Pendentes</button>
+          <button class="filter-btn" data-status="pago">Pagos</button>
+          <button class="filter-btn" data-status="cancelado">Cancelados</button>
+        </div>
+        <div class="table-wrapper" id="tabelaPagamentos"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const usuario = protegerRota(['paciente', 'funcionario', 'adm']);
+    let filtroAtual = 'todos';
+    let listaPagamentos = [];
+
+    if (usuario) {
+      renderNavbar('navContainer');
+
+      if (usuario.perfil === 'paciente') {
+        document.getElementById('btnRegistrar').style.display = 'none';
+        listaPagamentos = pagamentos.filter(p => {
+          const c = getConsultaById(p.idConsulta);
+          return c && c.idPaciente === usuario.id;
+        });
+        document.getElementById('subtitulo').textContent = 'Seus pagamentos';
+      } else {
+        listaPagamentos = [...pagamentos];
+        document.getElementById('subtitulo').textContent = 'Todos os pagamentos';
+      }
+
+      const totalPago = listaPagamentos.filter(p => p.status === 'pago').reduce((a, p) => a + p.valor, 0);
+      const totalPendente = listaPagamentos.filter(p => p.status === 'pendente').reduce((a, p) => a + p.valor, 0);
+
+      document.getElementById('resumoPagamentos').innerHTML = `
+        <div class="stat-card">
+          <div class="stat-icon green">✅</div>
+          <div>
+            <div class="stat-value">R$ ${totalPago.toFixed(2).replace('.', ',')}</div>
+            <div class="stat-label">Total pago</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon yellow">⏳</div>
+          <div>
+            <div class="stat-value">R$ ${totalPendente.toFixed(2).replace('.', ',')}</div>
+            <div class="stat-label">Total pendente</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon blue">📋</div>
+          <div>
+            <div class="stat-value">${listaPagamentos.length}</div>
+            <div class="stat-label">Total de registros</div>
+          </div>
+        </div>
+      `;
+
+      renderTabela();
+
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          filtroAtual = btn.dataset.status;
+          renderTabela();
+        });
+      });
+    }
+
+    function renderTabela() {
+      const filtradas = filtroAtual === 'todos'
+        ? listaPagamentos
+        : listaPagamentos.filter(p => p.status === filtroAtual);
+
+      const container = document.getElementById('tabelaPagamentos');
+      const mostrarPaciente = usuario.perfil !== 'paciente';
+
+      if (filtradas.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">💳</div>
+            <div class="empty-text">Nenhum pagamento encontrado</div>
+            <div class="empty-sub">Tente outro filtro</div>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              ${mostrarPaciente ? '<th>Paciente</th>' : ''}
+              <th>Consulta</th>
+              <th>Data da Consulta</th>
+              <th>Valor</th>
+              <th>Data Pagamento</th>
+              <th>Status</th>
+              ${!mostrarPaciente ? '' : '<th>Ações</th>'}
+            </tr>
+          </thead>
+          <tbody>
+            ${filtradas.map(p => {
+              const c = getConsultaById(p.idConsulta);
+              const pac = c ? getPacienteById(c.idPaciente) : null;
+              const med = c ? getMedicoById(c.idMedico) : null;
+              return `
+                <tr>
+                  ${mostrarPaciente ? `<td>${pac ? pac.nome : '—'}</td>` : ''}
+                  <td>${med ? med.nome : '—'}<br><small style="color:var(--gray-mid)">${c ? c.especialidade : ''}</small></td>
+                  <td>${c ? formatarData(c.dataConsulta) : '—'}</td>
+                  <td><strong>R$ ${p.valor.toFixed(2).replace('.', ',')}</strong></td>
+                  <td>${p.dataPagamento ? formatarData(p.dataPagamento) : '—'}</td>
+                  <td><span class="badge badge-${p.status}">${p.status}</span></td>
+                  ${mostrarPaciente ? `
+                    <td>
+                      ${p.status === 'pendente' ? `<a href="pagamentos-registrar.html?idConsulta=${p.idConsulta}" class="btn btn-sm btn-primary">Registrar</a>` : '—'}
+                    </td>
+                  ` : ''}
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function formatarData(dataStr) {
+      if (!dataStr) return '—';
+      const [y, m, d] = dataStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+  </script>
+</body>
+</html>

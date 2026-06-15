@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard ADM — Saúde & Bem-Estar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navContainer"></div>
+
+  <div class="page-wrapper">
+    <div class="container">
+      <h1 class="page-title" id="saudacao">Painel Administrativo</h1>
+      <p class="page-subtitle">Visão geral da clínica</p>
+
+      <div class="cards-grid" style="margin-bottom:24px;" id="statsCards"></div>
+
+      <div class="quick-actions" style="margin-bottom:24px;">
+        <a href="cadastro.html" class="quick-btn primary">➕ Cadastrar Paciente</a>
+        <a href="consultas-agendar.html" class="quick-btn success">📅 Agendar Consulta</a>
+        <a href="relatorios.html" class="quick-btn secondary">📊 Relatórios</a>
+        <a href="pagamentos-lista.html" class="quick-btn secondary">💳 Pagamentos</a>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;" class="adm-grid">
+        <div class="card">
+          <div class="section-header">
+            <span class="section-title">Últimas Consultas</span>
+            <a href="consultas-lista.html" style="font-size:13px;color:var(--blue);">Ver todas</a>
+          </div>
+          <div id="ultimasConsultas"></div>
+        </div>
+        <div class="card">
+          <div class="section-header">
+            <span class="section-title">Pagamentos Recentes</span>
+            <a href="pagamentos-lista.html" style="font-size:13px;color:var(--blue);">Ver todos</a>
+          </div>
+          <div id="ultimosPagamentos"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <style>
+    @media (max-width: 768px) {
+      .adm-grid { grid-template-columns: 1fr !important; }
+    }
+  </style>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const usuario = protegerRota(['adm']);
+    if (usuario) {
+      renderNavbar('navContainer');
+      document.getElementById('saudacao').textContent = `Olá, ${usuario.nome}! 👋`;
+
+      const mesAtual = new Date().toISOString().substring(0, 7);
+      const consultasDoMes = consultas.filter(c => c.dataConsulta.startsWith(mesAtual));
+      const receitaMes = pagamentos.filter(p => {
+        const c = getConsultaById(p.idConsulta);
+        return p.status === 'pago' && c && c.dataConsulta.startsWith(mesAtual);
+      }).reduce((acc, p) => acc + p.valor, 0);
+
+      document.getElementById('statsCards').innerHTML = `
+        <div class="stat-card">
+          <div class="stat-icon blue">👥</div>
+          <div>
+            <div class="stat-value">${pacientes.length}</div>
+            <div class="stat-label">Total de pacientes</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon green">👨‍⚕️</div>
+          <div>
+            <div class="stat-value">${medicos.length}</div>
+            <div class="stat-label">Médicos ativos</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon yellow">📅</div>
+          <div>
+            <div class="stat-value">${consultasDoMes.length}</div>
+            <div class="stat-label">Consultas no mês</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon green">💰</div>
+          <div>
+            <div class="stat-value">R$ ${receitaMes.toFixed(2).replace('.', ',')}</div>
+            <div class="stat-label">Receita do mês</div>
+          </div>
+        </div>
+      `;
+
+      const ultimas = [...consultas].sort((a, b) => b.dataConsulta.localeCompare(a.dataConsulta)).slice(0, 4);
+      document.getElementById('ultimasConsultas').innerHTML = ultimas.map(c => {
+        const pac = getPacienteById(c.idPaciente);
+        const med = getMedicoById(c.idMedico);
+        return `
+          <div class="agenda-item" style="margin-bottom:8px;">
+            <div class="agenda-info">
+              <div class="agenda-paciente">${pac ? pac.nome : '—'}</div>
+              <div class="agenda-esp">${med ? med.nome : '—'} · ${formatarData(c.dataConsulta)} ${c.horario}</div>
+            </div>
+            <span class="badge badge-${c.status}">${c.status}</span>
+          </div>
+        `;
+      }).join('');
+
+      const ultPag = [...pagamentos].sort((a, b) => b.id - a.id).slice(0, 4);
+      document.getElementById('ultimosPagamentos').innerHTML = ultPag.map(p => {
+        const c = getConsultaById(p.idConsulta);
+        const pac = c ? getPacienteById(c.idPaciente) : null;
+        return `
+          <div class="agenda-item" style="margin-bottom:8px;">
+            <div class="agenda-info">
+              <div class="agenda-paciente">R$ ${p.valor.toFixed(2).replace('.', ',')}</div>
+              <div class="agenda-esp">${pac ? pac.nome : '—'} · ${p.dataPagamento ? formatarData(p.dataPagamento) : 'pendente'}</div>
+            </div>
+            <span class="badge badge-${p.status}">${p.status}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function formatarData(dataStr) {
+      if (!dataStr) return '—';
+      const [y, m, d] = dataStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Paciente — Saúde & Bem-Estar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navContainer"></div>
+
+  <div class="page-wrapper">
+    <div class="container">
+      <h1 class="page-title" id="saudacao">Olá!</h1>
+      <p class="page-subtitle">Aqui está o resumo da sua saúde</p>
+
+      <div id="alertaContainer"></div>
+
+      <div class="cards-grid" style="margin-bottom:24px;" id="statsCards"></div>
+
+      <div class="quick-actions">
+        <a href="consultas-agendar.html" class="quick-btn primary">📅 Agendar Consulta</a>
+        <a href="consultas-lista.html" class="quick-btn secondary">📋 Ver Histórico</a>
+        <a href="pagamentos-lista.html" class="quick-btn secondary">💳 Ver Pagamentos</a>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Próximas Consultas</span>
+          <a href="consultas-lista.html" style="font-size:13px;color:var(--blue);">Ver todas</a>
+        </div>
+        <div id="proximasConsultas"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const usuario = protegerRota(['paciente']);
+    if (usuario) {
+      renderNavbar('navContainer');
+      document.getElementById('saudacao').textContent = `Olá, ${usuario.nome.split(' ')[0]}! 👋`;
+
+      const minhasConsultas = getConsultasByPaciente(usuario.id);
+      const agendadas = minhasConsultas.filter(c => c.status === 'agendada');
+      const realizadas = minhasConsultas.filter(c => c.status === 'realizada');
+      const meusPagamentos = pagamentos.filter(p => {
+        const c = getConsultaById(p.idConsulta);
+        return c && c.idPaciente === usuario.id;
+      });
+      const pendentes = meusPagamentos.filter(p => p.status === 'pendente');
+      const proxima = getProximaConsulta(usuario.id);
+
+      document.getElementById('statsCards').innerHTML = `
+        <div class="stat-card">
+          <div class="stat-icon blue">📅</div>
+          <div>
+            <div class="stat-value">${agendadas.length}</div>
+            <div class="stat-label">Consultas agendadas</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon green">✅</div>
+          <div>
+            <div class="stat-value">${realizadas.length}</div>
+            <div class="stat-label">Consultas realizadas</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon yellow">💳</div>
+          <div>
+            <div class="stat-value">${pendentes.length}</div>
+            <div class="stat-label">Pagamentos pendentes</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon blue">📅</div>
+          <div>
+            <div class="stat-value">${proxima ? formatarData(proxima.dataConsulta) : '—'}</div>
+            <div class="stat-label">Próxima consulta</div>
+          </div>
+        </div>
+      `;
+
+      const alertasDoUsuario = alertas.filter(a => a.idPaciente === usuario.id);
+      if (alertasDoUsuario.length) {
+        document.getElementById('alertaContainer').innerHTML = alertasDoUsuario.map(a =>
+          `<div class="alert alert-${a.tipo === 'aviso' ? 'warning' : 'info'}">${a.mensagem}</div>`
+        ).join('');
+      }
+
+      const proximas = agendadas.sort((a, b) => a.dataConsulta.localeCompare(b.dataConsulta)).slice(0, 3);
+      if (proximas.length) {
+        document.getElementById('proximasConsultas').innerHTML = proximas.map(c => {
+          const med = getMedicoById(c.idMedico);
+          return `
+            <div class="agenda-item">
+              <div class="agenda-time">${c.horario}</div>
+              <div class="agenda-info">
+                <div class="agenda-paciente">${med ? med.nome : 'Médico'}</div>
+                <div class="agenda-esp">${c.especialidade} · ${formatarData(c.dataConsulta)}</div>
+              </div>
+              <span class="badge badge-${c.status}">${c.status}</span>
+              <a href="consultas-detalhe.html?id=${c.id}" class="btn btn-sm btn-outline">Ver</a>
+            </div>
+          `;
+        }).join('');
+      } else {
+        document.getElementById('proximasConsultas').innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">📅</div>
+            <div class="empty-text">Nenhuma consulta agendada</div>
+            <div class="empty-sub">Que tal agendar sua próxima consulta?</div>
+          </div>
+        `;
+      }
+    }
+
+    function formatarData(dataStr) {
+      if (!dataStr) return '—';
+      const [y, m, d] = dataStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+  </script>
+</body>
+</html>

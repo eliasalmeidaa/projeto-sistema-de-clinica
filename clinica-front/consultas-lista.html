@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Consultas — Saúde & Bem-Estar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navContainer"></div>
+
+  <div class="page-wrapper">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <h1 class="page-title">Consultas</h1>
+          <p class="page-subtitle" id="subtitulo"></p>
+        </div>
+        <a href="consultas-agendar.html" class="btn btn-primary">+ Agendar</a>
+      </div>
+
+      <div id="alertMsg" class="alert alert-hidden"></div>
+
+      <div class="card">
+        <div class="filters-bar">
+          <button class="filter-btn active" data-status="todos">Todas</button>
+          <button class="filter-btn" data-status="agendada">Agendadas</button>
+          <button class="filter-btn" data-status="realizada">Realizadas</button>
+          <button class="filter-btn" data-status="cancelada">Canceladas</button>
+        </div>
+        <div class="table-wrapper" id="tabelaConsultas"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const usuario = protegerRota(['paciente', 'medico', 'funcionario', 'adm']);
+    let filtroAtual = 'todos';
+    let listaConsultas = [];
+
+    if (usuario) {
+      renderNavbar('navContainer');
+
+      if (usuario.perfil === 'paciente') {
+        listaConsultas = getConsultasByPaciente(usuario.id);
+        document.getElementById('subtitulo').textContent = 'Seu histórico completo de consultas';
+      } else if (usuario.perfil === 'medico') {
+        listaConsultas = getConsultasByMedico(usuario.id);
+        document.getElementById('subtitulo').textContent = 'Seus atendimentos';
+      } else {
+        listaConsultas = [...consultas];
+        document.getElementById('subtitulo').textContent = 'Todas as consultas do sistema';
+      }
+
+      renderTabela();
+
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          filtroAtual = btn.dataset.status;
+          renderTabela();
+        });
+      });
+    }
+
+    function renderTabela() {
+      const filtradas = filtroAtual === 'todos'
+        ? listaConsultas
+        : listaConsultas.filter(c => c.status === filtroAtual);
+
+      const container = document.getElementById('tabelaConsultas');
+      if (filtradas.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">📋</div>
+            <div class="empty-text">Nenhuma consulta encontrada</div>
+            <div class="empty-sub">Tente outro filtro ou agende uma consulta</div>
+          </div>
+        `;
+        return;
+      }
+
+      const mostrarPaciente = usuario.perfil !== 'paciente';
+      const mostrarMedico = usuario.perfil !== 'medico';
+
+      container.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Horário</th>
+              ${mostrarPaciente ? '<th>Paciente</th>' : ''}
+              ${mostrarMedico ? '<th>Médico</th>' : ''}
+              <th>Especialidade</th>
+              <th>Status</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtradas.sort((a, b) => b.dataConsulta.localeCompare(a.dataConsulta)).map(c => {
+              const pac = getPacienteById(c.idPaciente);
+              const med = getMedicoById(c.idMedico);
+              return `
+                <tr>
+                  <td>${formatarData(c.dataConsulta)}</td>
+                  <td>${c.horario}</td>
+                  ${mostrarPaciente ? `<td>${pac ? pac.nome : '—'}</td>` : ''}
+                  ${mostrarMedico ? `<td>${med ? med.nome : '—'}</td>` : ''}
+                  <td>${c.especialidade}</td>
+                  <td><span class="badge badge-${c.status}">${c.status}</span></td>
+                  <td style="white-space:nowrap;">
+                    <a href="consultas-detalhe.html?id=${c.id}" class="btn btn-sm btn-outline">Ver</a>
+                    ${c.status === 'agendada' && (usuario.perfil === 'paciente' || usuario.perfil === 'funcionario' || usuario.perfil === 'adm')
+                      ? `<button class="btn btn-sm btn-danger" onclick="cancelar(${c.id})" style="margin-left:6px;">Cancelar</button>`
+                      : ''}
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function cancelar(id) {
+      const alert = document.getElementById('alertMsg');
+      if (confirm('Deseja cancelar esta consulta?')) {
+        cancelarConsulta(id);
+        alert.textContent = 'Consulta cancelada com sucesso.';
+        alert.className = 'alert alert-success';
+        renderTabela();
+        setTimeout(() => { alert.className = 'alert alert-hidden'; }, 3000);
+      }
+    }
+
+    function formatarData(dataStr) {
+      if (!dataStr) return '—';
+      const [y, m, d] = dataStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+  </script>
+</body>
+</html>

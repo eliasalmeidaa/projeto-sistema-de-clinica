@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cadastro — Saúde & Bem-Estar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navContainer"></div>
+
+  <div class="page-wrapper">
+    <div class="container" style="max-width:600px;">
+      <a href="index.html" class="back-link">← Voltar ao login</a>
+      <h1 class="page-title">Cadastro de Paciente</h1>
+      <p class="page-subtitle">Preencha os dados para criar sua conta</p>
+
+      <div class="card">
+        <div id="alertMsg" class="alert alert-hidden"></div>
+
+        <form id="cadastroForm">
+          <div class="form-group">
+            <label class="form-label" for="nome">Nome completo *</label>
+            <input type="text" id="nome" class="form-control" placeholder="Maria da Silva" required>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="cpf">CPF *</label>
+              <input type="text" id="cpf" class="form-control" placeholder="000.000.000-00" maxlength="14" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="telefone">Telefone *</label>
+              <input type="text" id="telefone" class="form-control" placeholder="(11) 99999-0000" maxlength="15" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="email">E-mail *</label>
+            <input type="email" id="email" class="form-control" placeholder="maria@email.com" required>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="senha">Senha *</label>
+              <input type="password" id="senha" class="form-control" placeholder="Mínimo 6 caracteres" required minlength="6">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="confirmarSenha">Confirmar senha *</label>
+              <input type="password" id="confirmarSenha" class="form-control" placeholder="Repita a senha" required>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-full">Criar conta</button>
+        </form>
+      </div>
+
+      <div class="login-footer" style="margin-top:20px;">
+        Já tem conta? <a href="index.html">Fazer login</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const usuarioLogado = getUsuarioLogado();
+    if (usuarioLogado && (usuarioLogado.perfil === 'funcionario' || usuarioLogado.perfil === 'adm')) {
+      renderNavbar('navContainer');
+    }
+
+    function maskCPF(v) {
+      return v.replace(/\D/g, '').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+    }
+    function maskTel(v) {
+      return v.replace(/\D/g, '').replace(/(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d{4})$/, '$1-$2');
+    }
+
+    document.getElementById('cpf').addEventListener('input', function() { this.value = maskCPF(this.value); });
+    document.getElementById('telefone').addEventListener('input', function() { this.value = maskTel(this.value); });
+
+    document.getElementById('cadastroForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const alertEl = document.getElementById('alertMsg');
+      alertEl.className = 'alert alert-hidden';
+
+      const nome = document.getElementById('nome').value.trim();
+      const cpf = document.getElementById('cpf').value.trim();
+      const telefone = document.getElementById('telefone').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const senha = document.getElementById('senha').value;
+      const confirmar = document.getElementById('confirmarSenha').value;
+
+      if (senha !== confirmar) {
+        alertEl.textContent = 'As senhas não coincidem.';
+        alertEl.className = 'alert alert-error';
+        return;
+      }
+      if (cpfExiste(cpf)) {
+        alertEl.textContent = 'Este CPF já está cadastrado no sistema.';
+        alertEl.className = 'alert alert-error';
+        return;
+      }
+      if (emailExiste(email)) {
+        alertEl.textContent = 'Este e-mail já está cadastrado no sistema.';
+        alertEl.className = 'alert alert-error';
+        return;
+      }
+
+      const novo = cadastrarPaciente({ nome, cpf, telefone, email, senha });
+      alertEl.textContent = `Cadastro realizado com sucesso! Bem-vindo(a), ${novo.nome}!`;
+      alertEl.className = 'alert alert-success';
+      document.getElementById('cadastroForm').reset();
+
+      setTimeout(() => { window.location.href = 'index.html'; }, 2000);
+    });
+  </script>
+</body>
+</html>

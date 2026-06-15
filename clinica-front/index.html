@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — Saúde & Bem-Estar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <div class="login-logo">
+      <div class="logo-icon">S</div>
+      <span class="brand-name">Saúde &amp; Bem-Estar</span>
+    </div>
+    <h1 class="login-title">Bem-vindo!</h1>
+    <p class="login-subtitle">Acesse o sistema com suas credenciais</p>
+
+    <div id="alertMsg" class="alert alert-error alert-hidden"></div>
+
+    <div class="form-group">
+      <label class="form-label">Seu perfil</label>
+      <div class="perfil-selector">
+        <button class="perfil-btn" data-perfil="paciente">🧑 Paciente</button>
+        <button class="perfil-btn" data-perfil="medico">👨‍⚕️ Médico</button>
+        <button class="perfil-btn" data-perfil="funcionario">👤 Funcionário</button>
+        <button class="perfil-btn" data-perfil="adm">🔑 Administrador</button>
+      </div>
+    </div>
+
+    <form id="loginForm">
+      <div class="form-group">
+        <label class="form-label" for="email">E-mail</label>
+        <input type="email" id="email" class="form-control" placeholder="seu@email.com" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="senha">Senha</label>
+        <input type="password" id="senha" class="form-control" placeholder="••••••••" required>
+      </div>
+
+      <div class="form-group" style="background:var(--blue-light);padding:10px 12px;border-radius:6px;font-size:12px;color:var(--blue);">
+        <strong>Credenciais de demonstração:</strong><br>
+        Paciente: maria@email.com / 123456 &nbsp;|&nbsp; Médico: carlos@clinica.com / 123456<br>
+        Funcionário: pedro@clinica.com / 123456 &nbsp;|&nbsp; ADM: admin@clinica.com / admin123
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-full" style="margin-top:8px;">Entrar</button>
+    </form>
+
+    <div class="login-footer">
+      Ainda não tem conta? <a href="cadastro.html">Cadastre-se</a>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const usuario = getUsuarioLogado();
+    if (usuario) window.location.href = getDashboardPorPerfil(usuario.perfil);
+
+    let perfilSelecionado = '';
+
+    document.querySelectorAll('.perfil-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.perfil-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        perfilSelecionado = btn.dataset.perfil;
+      });
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const alert = document.getElementById('alertMsg');
+      alert.className = 'alert alert-error alert-hidden';
+
+      if (!perfilSelecionado) {
+        alert.textContent = 'Selecione seu perfil antes de continuar.';
+        alert.className = 'alert alert-error';
+        return;
+      }
+
+      const email = document.getElementById('email').value.trim();
+      const senha = document.getElementById('senha').value;
+      const resultado = autenticar(email, senha, perfilSelecionado);
+
+      if (!resultado) {
+        alert.textContent = 'E-mail, senha ou perfil inválidos. Verifique os dados e tente novamente.';
+        alert.className = 'alert alert-error';
+        return;
+      }
+
+      salvarUsuario({ id: resultado.id, nome: resultado.nome, perfil: resultado.perfil, email: resultado.email });
+      window.location.href = getDashboardPorPerfil(resultado.perfil);
+    });
+  </script>
+</body>
+</html>

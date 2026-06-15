@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agendar Consulta — Saúde & Bem-Estar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navContainer"></div>
+
+  <div class="page-wrapper">
+    <div class="container" style="max-width:640px;">
+      <a id="backLink" href="#" class="back-link">← Voltar</a>
+      <h1 class="page-title">Agendar Consulta</h1>
+      <p class="page-subtitle">Escolha a especialidade, médico, data e horário</p>
+
+      <div class="card">
+        <div id="alertMsg" class="alert alert-hidden"></div>
+
+        <form id="agendarForm">
+          <div class="form-group" id="grupoPaciente" style="display:none;">
+            <label class="form-label" for="selectPaciente">Paciente *</label>
+            <select id="selectPaciente" class="form-control">
+              <option value="">Selecione o paciente</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="selectEspecialidade">Especialidade *</label>
+            <select id="selectEspecialidade" class="form-control" required>
+              <option value="">Selecione a especialidade</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="selectMedico">Médico *</label>
+            <select id="selectMedico" class="form-control" required disabled>
+              <option value="">Selecione a especialidade primeiro</option>
+            </select>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="dataConsulta">Data *</label>
+              <input type="date" id="dataConsulta" class="form-control" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Horário disponível *</label>
+            <div class="horarios-grid" id="horariosGrid">
+              <p style="font-size:13px;color:var(--gray-mid);">Selecione o médico e a data para ver os horários disponíveis.</p>
+            </div>
+            <input type="hidden" id="horarioSelecionado">
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-full">Confirmar Agendamento</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const usuario = protegerRota(['paciente', 'funcionario', 'adm']);
+    if (usuario) {
+      renderNavbar('navContainer');
+
+      const back = getDashboardPorPerfil(usuario.perfil);
+      document.getElementById('backLink').href = back;
+
+      const selectEsp = document.getElementById('selectEspecialidade');
+      const selectMed = document.getElementById('selectMedico');
+      const dataInput = document.getElementById('dataConsulta');
+      const horariosGrid = document.getElementById('horariosGrid');
+      const grupoPaciente = document.getElementById('grupoPaciente');
+      const selectPaciente = document.getElementById('selectPaciente');
+
+      const hoje = new Date().toISOString().split('T')[0];
+      dataInput.min = hoje;
+
+      if (usuario.perfil !== 'paciente') {
+        grupoPaciente.style.display = '';
+        pacientes.forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${p.nome} — ${p.cpf}`;
+          selectPaciente.appendChild(opt);
+        });
+      }
+
+      especialidades.forEach(esp => {
+        const opt = document.createElement('option');
+        opt.value = esp;
+        opt.textContent = esp;
+        selectEsp.appendChild(opt);
+      });
+
+      selectEsp.addEventListener('change', () => {
+        const esp = selectEsp.value;
+        selectMed.innerHTML = '<option value="">Selecione o médico</option>';
+        selectMed.disabled = !esp;
+        if (esp) {
+          getMedicosByEspecialidade(esp).forEach(m => {
+            const opt = document.createElement('option');
+            opt.value = m.id;
+            opt.textContent = `${m.nome} — ${m.crm}`;
+            selectMed.appendChild(opt);
+          });
+        }
+        atualizarHorarios();
+      });
+
+      selectMed.addEventListener('change', atualizarHorarios);
+      dataInput.addEventListener('change', atualizarHorarios);
+
+      function atualizarHorarios() {
+        const idMed = parseInt(selectMed.value);
+        const data = dataInput.value;
+        document.getElementById('horarioSelecionado').value = '';
+
+        if (!idMed || !data) {
+          horariosGrid.innerHTML = '<p style="font-size:13px;color:var(--gray-mid);">Selecione o médico e a data.</p>';
+          return;
+        }
+
+        const ocupados = getHorariosOcupados(idMed, data);
+        horariosGrid.innerHTML = horariosDisponiveis.map(h => {
+          const disabled = ocupados.includes(h);
+          return `<button type="button" class="horario-btn ${disabled ? '' : ''}" ${disabled ? 'disabled' : ''} data-hora="${h}">${h}</button>`;
+        }).join('');
+
+        horariosGrid.querySelectorAll('.horario-btn:not(:disabled)').forEach(btn => {
+          btn.addEventListener('click', () => {
+            horariosGrid.querySelectorAll('.horario-btn').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            document.getElementById('horarioSelecionado').value = btn.dataset.hora;
+          });
+        });
+      }
+
+      document.getElementById('agendarForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const alertEl = document.getElementById('alertMsg');
+        alertEl.className = 'alert alert-hidden';
+
+        const idMedico = parseInt(selectMed.value);
+        const especialidade = selectEsp.value;
+        const dataConsulta = dataInput.value;
+        const horario = document.getElementById('horarioSelecionado').value;
+
+        let idPaciente;
+        if (usuario.perfil === 'paciente') {
+          idPaciente = usuario.id;
+        } else {
+          idPaciente = parseInt(selectPaciente.value);
+          if (!idPaciente) {
+            alertEl.textContent = 'Selecione o paciente.';
+            alertEl.className = 'alert alert-error';
+            return;
+          }
+        }
+
+        if (!idMedico || !especialidade || !dataConsulta || !horario) {
+          alertEl.textContent = 'Preencha todos os campos e selecione um horário.';
+          alertEl.className = 'alert alert-error';
+          return;
+        }
+
+        agendarConsulta({ idPaciente, idMedico, especialidade, dataConsulta, horario });
+
+        alertEl.textContent = `Consulta agendada com sucesso para ${formatarData(dataConsulta)} às ${horario}!`;
+        alertEl.className = 'alert alert-success';
+        document.getElementById('agendarForm').reset();
+        horariosGrid.innerHTML = '<p style="font-size:13px;color:var(--gray-mid);">Selecione o médico e a data para ver os horários disponíveis.</p>';
+        selectMed.disabled = true;
+
+        setTimeout(() => { window.location.href = 'consultas-lista.html'; }, 2000);
+      });
+    }
+
+    function formatarData(dataStr) {
+      if (!dataStr) return '—';
+      const [y, m, d] = dataStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+  </script>
+</body>
+</html>

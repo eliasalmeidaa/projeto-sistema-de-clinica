@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Registrar Pagamento — Saúde & Bem-Estar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navContainer"></div>
+
+  <div class="page-wrapper">
+    <div class="container" style="max-width:560px;">
+      <a href="pagamentos-lista.html" class="back-link">← Voltar aos pagamentos</a>
+      <h1 class="page-title">Registrar Pagamento</h1>
+      <p class="page-subtitle">Confirme o recebimento de um pagamento</p>
+
+      <div class="card">
+        <div id="alertMsg" class="alert alert-hidden"></div>
+
+        <form id="pagamentoForm">
+          <div class="form-group">
+            <label class="form-label" for="selectConsulta">Consulta *</label>
+            <select id="selectConsulta" class="form-control" required>
+              <option value="">Selecione a consulta</option>
+            </select>
+          </div>
+
+          <div id="infoConsulta" style="display:none;padding:12px;background:var(--blue-light);border-radius:6px;margin-bottom:16px;font-size:14px;"></div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="valor">Valor (R$) *</label>
+              <input type="number" id="valor" class="form-control" step="0.01" min="0" placeholder="150.00" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="dataPagamento">Data do pagamento *</label>
+              <input type="date" id="dataPagamento" class="form-control" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Forma de pagamento</label>
+            <select class="form-control" id="formaPagamento">
+              <option>Dinheiro</option>
+              <option>Cartão de débito</option>
+              <option>Cartão de crédito</option>
+              <option>PIX</option>
+              <option>Convênio</option>
+            </select>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-full">Confirmar Pagamento</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const usuario = protegerRota(['funcionario', 'adm']);
+    if (usuario) {
+      renderNavbar('navContainer');
+
+      const hoje = new Date().toISOString().split('T')[0];
+      document.getElementById('dataPagamento').value = hoje;
+
+      const params = new URLSearchParams(window.location.search);
+      const idConsultaParam = params.get('idConsulta');
+
+      const selectConsulta = document.getElementById('selectConsulta');
+      const pendentes = pagamentos.filter(p => p.status === 'pendente');
+
+      pendentes.forEach(p => {
+        const c = getConsultaById(p.idConsulta);
+        const pac = c ? getPacienteById(c.idPaciente) : null;
+        const opt = document.createElement('option');
+        opt.value = p.idConsulta;
+        opt.textContent = `${pac ? pac.nome : 'Paciente'} — ${c ? formatarData(c.dataConsulta) + ' ' + c.horario : ''} — R$ ${p.valor.toFixed(2)}`;
+        opt.dataset.valor = p.valor;
+        selectConsulta.appendChild(opt);
+      });
+
+      if (idConsultaParam) {
+        selectConsulta.value = idConsultaParam;
+        atualizarInfo();
+      }
+
+      selectConsulta.addEventListener('change', atualizarInfo);
+
+      function atualizarInfo() {
+        const idConsulta = parseInt(selectConsulta.value);
+        const infoEl = document.getElementById('infoConsulta');
+        const valorInput = document.getElementById('valor');
+
+        if (!idConsulta) {
+          infoEl.style.display = 'none';
+          return;
+        }
+
+        const pag = pagamentos.find(p => p.idConsulta === idConsulta);
+        const c = getConsultaById(idConsulta);
+        const pac = c ? getPacienteById(c.idPaciente) : null;
+        const med = c ? getMedicoById(c.idMedico) : null;
+
+        infoEl.style.display = 'block';
+        infoEl.innerHTML = `
+          <strong>Paciente:</strong> ${pac ? pac.nome : '—'}<br>
+          <strong>Médico:</strong> ${med ? med.nome : '—'}<br>
+          <strong>Consulta:</strong> ${c ? formatarData(c.dataConsulta) + ' às ' + c.horario : '—'}<br>
+          <strong>Especialidade:</strong> ${c ? c.especialidade : '—'}
+        `;
+
+        if (pag) valorInput.value = pag.valor.toFixed(2);
+      }
+
+      document.getElementById('pagamentoForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const alertEl = document.getElementById('alertMsg');
+        alertEl.className = 'alert alert-hidden';
+
+        const idConsulta = parseInt(selectConsulta.value);
+        const valor = parseFloat(document.getElementById('valor').value);
+        const dataPagamento = document.getElementById('dataPagamento').value;
+
+        if (!idConsulta || !valor || !dataPagamento) {
+          alertEl.textContent = 'Preencha todos os campos obrigatórios.';
+          alertEl.className = 'alert alert-error';
+          return;
+        }
+
+        const ok = registrarPagamento(idConsulta, valor, dataPagamento);
+        if (ok) {
+          alertEl.textContent = 'Pagamento registrado com sucesso!';
+          alertEl.className = 'alert alert-success';
+          document.getElementById('pagamentoForm').reset();
+          document.getElementById('infoConsulta').style.display = 'none';
+          selectConsulta.innerHTML = '<option value="">Selecione a consulta</option>';
+
+          const pendentesAtualizados = pagamentos.filter(p => p.status === 'pendente');
+          pendentesAtualizados.forEach(p => {
+            const c = getConsultaById(p.idConsulta);
+            const pac = c ? getPacienteById(c.idPaciente) : null;
+            const opt = document.createElement('option');
+            opt.value = p.idConsulta;
+            opt.textContent = `${pac ? pac.nome : 'Paciente'} — ${c ? formatarData(c.dataConsulta) + ' ' + c.horario : ''} — R$ ${p.valor.toFixed(2)}`;
+            selectConsulta.appendChild(opt);
+          });
+
+          setTimeout(() => { window.location.href = 'pagamentos-lista.html'; }, 2000);
+        } else {
+          alertEl.textContent = 'Erro ao registrar pagamento. Tente novamente.';
+          alertEl.className = 'alert alert-error';
+        }
+      });
+    }
+
+    function formatarData(dataStr) {
+      if (!dataStr) return '—';
+      const [y, m, d] = dataStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Médico — Saúde & Bem-Estar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navContainer"></div>
+
+  <div class="page-wrapper">
+    <div class="container">
+      <h1 class="page-title" id="saudacao">Olá, Doutor(a)!</h1>
+      <p class="page-subtitle" id="dataHoje"></p>
+
+      <div class="cards-grid" style="margin-bottom:24px;" id="statsCards"></div>
+
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Agenda de Hoje</span>
+          <a href="consultas-lista.html" style="font-size:13px;color:var(--blue);">Ver todas as consultas</a>
+        </div>
+        <div id="agendaHoje"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const usuario = protegerRota(['medico']);
+    if (usuario) {
+      renderNavbar('navContainer');
+      document.getElementById('saudacao').textContent = `Olá, ${usuario.nome}! 👋`;
+
+      const hoje = new Date().toISOString().split('T')[0];
+      const mesAtual = hoje.substring(0, 7);
+
+      document.getElementById('dataHoje').textContent = `Hoje é ${formatarDataExtenso(hoje)}`;
+
+      const minhasConsultas = getConsultasByMedico(usuario.id);
+      const consultasHoje = minhasConsultas.filter(c => c.dataConsulta === hoje && c.status !== 'cancelada');
+      const doMes = minhasConsultas.filter(c => c.dataConsulta.startsWith(mesAtual) && c.status === 'realizada');
+      const agendadas = minhasConsultas.filter(c => c.status === 'agendada');
+
+      document.getElementById('statsCards').innerHTML = `
+        <div class="stat-card">
+          <div class="stat-icon blue">📅</div>
+          <div>
+            <div class="stat-value">${consultasHoje.length}</div>
+            <div class="stat-label">Consultas hoje</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon green">✅</div>
+          <div>
+            <div class="stat-value">${doMes.length}</div>
+            <div class="stat-label">Atendimentos no mês</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon yellow">🕐</div>
+          <div>
+            <div class="stat-value">${agendadas.length}</div>
+            <div class="stat-label">Consultas agendadas</div>
+          </div>
+        </div>
+      `;
+
+      const container = document.getElementById('agendaHoje');
+      if (consultasHoje.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">🎉</div>
+            <div class="empty-text">Sem consultas hoje</div>
+            <div class="empty-sub">Aproveite o dia!</div>
+          </div>
+        `;
+      } else {
+        container.innerHTML = consultasHoje.sort((a, b) => a.horario.localeCompare(b.horario)).map(c => {
+          const pac = getPacienteById(c.idPaciente);
+          return `
+            <div class="agenda-item">
+              <div class="agenda-time">${c.horario}</div>
+              <div class="agenda-info">
+                <div class="agenda-paciente">${pac ? pac.nome : 'Paciente'}</div>
+                <div class="agenda-esp">${c.especialidade}</div>
+              </div>
+              <span class="badge badge-${c.status}">${c.status}</span>
+              <div class="agenda-actions">
+                <a href="consultas-detalhe.html?id=${c.id}" class="btn btn-sm btn-outline">Ver</a>
+                ${c.status === 'agendada' ? `<a href="consultas-detalhe.html?id=${c.id}&atender=1" class="btn btn-sm btn-primary">Atender</a>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function formatarData(dataStr) {
+      if (!dataStr) return '—';
+      const [y, m, d] = dataStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function formatarDataExtenso(dataStr) {
+      const meses = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+      const dias = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
+      const d = new Date(dataStr + 'T12:00:00');
+      return `${dias[d.getDay()]}, ${d.getDate()} de ${meses[d.getMonth()]} de ${d.getFullYear()}`;
+    }
+  </script>
+</body>
+</html>

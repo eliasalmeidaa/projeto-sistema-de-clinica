@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Detalhe da Consulta — Saúde & Bem-Estar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="navContainer"></div>
+
+  <div class="page-wrapper">
+    <div class="container" style="max-width:720px;">
+      <a href="consultas-lista.html" class="back-link">← Voltar às consultas</a>
+
+      <div id="conteudo">
+        <div class="card">Carregando...</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    const usuario = protegerRota(['paciente', 'medico', 'funcionario', 'adm']);
+    if (usuario) {
+      renderNavbar('navContainer');
+
+      const params = new URLSearchParams(window.location.search);
+      const id = parseInt(params.get('id'));
+      const modoAtender = params.get('atender') === '1';
+
+      const consulta = getConsultaById(id);
+      if (!consulta) {
+        document.getElementById('conteudo').innerHTML = `
+          <div class="card">
+            <div class="empty-state">
+              <div class="empty-icon">🔍</div>
+              <div class="empty-text">Consulta não encontrada</div>
+              <a href="consultas-lista.html" class="btn btn-primary" style="margin-top:12px;">Voltar</a>
+            </div>
+          </div>
+        `;
+      } else {
+        const pac = getPacienteById(consulta.idPaciente);
+        const med = getMedicoById(consulta.idMedico);
+        const pag = pagamentos.find(p => p.idConsulta === id);
+        const podeCancelar = consulta.status === 'agendada' && ['paciente','funcionario','adm'].includes(usuario.perfil);
+        const podeAtender = (usuario.perfil === 'medico' && consulta.idMedico === usuario.id && consulta.status === 'agendada') ||
+                            (usuario.perfil === 'adm');
+
+        document.getElementById('conteudo').innerHTML = `
+          <div class="card" style="margin-bottom:16px;">
+            <div class="section-header">
+              <span class="section-title">Consulta #${consulta.id}</span>
+              <span class="badge badge-${consulta.status}" style="font-size:14px;padding:6px 14px;">${consulta.status}</span>
+            </div>
+
+            <div class="detail-grid" style="margin-bottom:20px;">
+              <div class="detail-item">
+                <div class="detail-label">Paciente</div>
+                <div class="detail-value">${pac ? pac.nome : '—'}</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">CPF</div>
+                <div class="detail-value">${pac ? pac.cpf : '—'}</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Médico</div>
+                <div class="detail-value">${med ? med.nome : '—'}</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">CRM</div>
+                <div class="detail-value">${med ? med.crm : '—'}</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Especialidade</div>
+                <div class="detail-value">${consulta.especialidade}</div>
+              </div>
+              <div class="detail-item">
+                <div class="detail-label">Data e Horário</div>
+                <div class="detail-value">${formatarData(consulta.dataConsulta)} às ${consulta.horario}</div>
+              </div>
+              ${pag ? `
+              <div class="detail-item">
+                <div class="detail-label">Pagamento</div>
+                <div class="detail-value"><span class="badge badge-${pag.status}">${pag.status}</span> — R$ ${pag.valor.toFixed(2).replace('.', ',')}</div>
+              </div>
+              ` : ''}
+            </div>
+
+            <div style="margin-bottom:16px;">
+              <div class="detail-label" style="margin-bottom:6px;">Observações do médico</div>
+              ${podeAtender || modoAtender
+                ? `<textarea id="descricao" class="form-control" rows="4" placeholder="Descreva os procedimentos, diagnóstico e orientações...">${consulta.descricao || ''}</textarea>`
+                : `<div style="padding:12px;background:var(--gray-bg);border-radius:6px;font-size:14px;min-height:60px;">${consulta.descricao || '<em style="color:var(--gray-mid);">Sem observações registradas.</em>'}</div>`
+              }
+            </div>
+
+            <div id="alertMsg" class="alert alert-hidden"></div>
+
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              ${podeAtender || modoAtender ? `<button class="btn btn-success" onclick="registrarAtendimento()">✅ Registrar Atendimento</button>` : ''}
+              ${podeCancelar ? `<button class="btn btn-danger" onclick="cancelar()">Cancelar Consulta</button>` : ''}
+              ${pag && pag.status === 'pendente' && ['funcionario','adm'].includes(usuario.perfil)
+                ? `<a href="pagamentos-registrar.html?idConsulta=${consulta.id}" class="btn btn-primary">💳 Registrar Pagamento</a>`
+                : ''}
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function registrarAtendimento() {
+      const params = new URLSearchParams(window.location.search);
+      const id = parseInt(params.get('id'));
+      const descricao = document.getElementById('descricao').value.trim();
+      const alertEl = document.getElementById('alertMsg');
+
+      if (!descricao) {
+        alertEl.textContent = 'Por favor, preencha as observações do atendimento.';
+        alertEl.className = 'alert alert-error';
+        return;
+      }
+
+      atualizarDescricaoConsulta(id, descricao);
+      alertEl.textContent = 'Atendimento registrado com sucesso!';
+      alertEl.className = 'alert alert-success';
+      setTimeout(() => { window.location.href = 'consultas-lista.html'; }, 1500);
+    }
+
+    function cancelar() {
+      const params = new URLSearchParams(window.location.search);
+      const id = parseInt(params.get('id'));
+      const alertEl = document.getElementById('alertMsg');
+
+      if (confirm('Tem certeza que deseja cancelar esta consulta?')) {
+        cancelarConsulta(id);
+        alertEl.textContent = 'Consulta cancelada com sucesso.';
+        alertEl.className = 'alert alert-success';
+        setTimeout(() => { window.location.href = 'consultas-lista.html'; }, 1500);
+      }
+    }
+
+    function formatarData(dataStr) {
+      if (!dataStr) return '—';
+      const [y, m, d] = dataStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+  </script>
+</body>
+</html>
